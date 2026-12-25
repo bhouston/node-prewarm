@@ -270,6 +270,7 @@ export async function prewarm(options: PrewarmOptions): Promise<PrewarmResult> {
   const dryRun = options.dryRun;
 
   const baseEnv: NodeJS.ProcessEnv =
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- JavaScript callers can pass env: null
     typeof options.env === 'object' && options.env !== null ? { ...process.env, ...options.env } : { ...process.env };
 
   if (!dryRun && !options.skipVersionCheck) {
@@ -335,7 +336,7 @@ export async function prewarm(options: PrewarmOptions): Promise<PrewarmResult> {
     },
   });
 
-  let processExitedEarly = false;
+  let processExitedEarly = false as boolean;
   let exitCode = null as number | null;
   let exitSignal = null as NodeJS.Signals | null;
 
@@ -389,7 +390,7 @@ export async function prewarm(options: PrewarmOptions): Promise<PrewarmResult> {
 
     child.kill('SIGTERM');
 
-    let shutdownComplete = false;
+    let shutdownComplete = false as boolean;
     const shutdownPromise = new Promise<void>((resolveShutdown) => {
       child.once('exit', () => {
         shutdownComplete = true;
