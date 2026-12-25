@@ -16,7 +16,7 @@ interface CliRuntime {
 }
 
 function isExecutedDirectly(): boolean {
-  return process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+  return process.argv.at(1) !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 }
 
 export async function main(

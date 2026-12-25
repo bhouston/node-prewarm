@@ -66,7 +66,7 @@ async function runPrewarm(
       ignoreCrash: overrides.ignoreCrash ?? false,
       stdio: overrides.stdio ?? 'ignore',
       cwd: overrides.cwd,
-      env: overrides.env === undefined ? { ...process.env, NODE_COMPILE_CACHE: cacheDir } : overrides.env,
+      env: overrides.env ?? { ...process.env, NODE_COMPILE_CACHE: cacheDir },
     }),
   );
 }
