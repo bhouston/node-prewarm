@@ -126,7 +126,10 @@ describe('prewarm', () => {
       message: /Unknown argument/,
     },
     { argv: ['node server.js', '--port', '8080', '--wat'], message: /Unknown argument/ },
-    { argv: ['node server.js', '--port', 'wat'], message: /port/ },
+    ...['wat', '0', '-1', '1.5', '65536'].map((port) => ({
+      argv: ['node server.js', '--port', port],
+      message: /port/,
+    })),
     {
       argv: ['node server.js', '--port', '8080', '--listen-timeout', '0'],
       message: /listen-timeout/,
@@ -140,6 +143,8 @@ describe('prewarm', () => {
   });
 
   it('starts a server, waits for the port, and shuts it down cleanly', async () => {
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    const schedule = vi.spyOn(globalThis, 'setTimeout');
     await withCacheDir(async (cacheDir) => {
       const port = await getFreePort();
       const { exitCode } = await prewarm({
@@ -147,7 +152,7 @@ describe('prewarm', () => {
         port,
         host: '127.0.0.1',
         listenTimeout: 61,
-        shutdownTimeout: 5,
+        shutdownTimeout: 119.9,
         dryRun: false,
         stdio: 'ignore',
         verifyCache: false,
@@ -163,6 +168,10 @@ describe('prewarm', () => {
 
       expect(exitCode).toBe(0);
       expect(console.log).toHaveBeenCalledWith(expect.stringContaining('1m 1s'));
+      expect(console.log).toHaveBeenCalledWith(expect.stringContaining('shutting down with timeout of 2m'));
+      const timer = schedule.mock.calls.findIndex(([, ms]) => ms === 119900);
+      expect(timer).toBeGreaterThanOrEqual(0);
+      expect(clear).toHaveBeenCalledWith(schedule.mock.results[timer]?.value);
     });
   });
 
@@ -235,14 +244,28 @@ describe('prewarm', () => {
     }
   });
 
-  it('fails when the provided port is invalid', async () => {
+  it.each([Number.NaN, 0, -1, 1.5, 65536])('rejects invalid port %s before starting', async (port) => {
     const { exitCode } = await runPrewarm({
       command: nodeEvalCommand('process.exit(0)'),
-      port: Number.NaN,
+      port,
     });
 
     expect(exitCode).toBe(1);
-    expect(console.error).toHaveBeenCalledWith('Error: port is required.');
+    expect(console.error).toHaveBeenCalledWith('Error: port must be an integer from 1 to 65535.');
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Starting:'));
+  });
+
+  it.each([
+    { listenTimeout: 0 },
+    { listenTimeout: -1 },
+    { shutdownTimeout: 2147483.648 },
+    { shutdownTimeout: Infinity },
+    { shutdownTimeout: Number.NaN },
+  ])('rejects invalid timeouts %j before starting', async (timeouts) => {
+    const result = await runPrewarm({ command: nodeEvalCommand('process.exit(0)'), ...timeouts });
+    expect(result.exitCode).toBe(1);
+    expect(console.error).toHaveBeenCalledWith('Error: timeouts must be positive and at most 2147483.647 seconds.');
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Starting:'));
   });
 
   it('uses PORT from the environment when provided', async () => {
@@ -274,7 +297,7 @@ describe('prewarm', () => {
     });
   });
 
-  it('fails when PORT from the environment is not a number', async () => {
+  it.each(['not-a-number', '1234oops', '65536', '1.5', '0', '1e3'])('rejects malformed PORT %s', async (PORT) => {
     const { exitCode } = await withCacheDir((cacheDir) =>
       prewarm({
         command: nodeEvalCommand('setInterval(() => {}, 1_000)'),
@@ -292,13 +315,13 @@ describe('prewarm', () => {
         env: {
           ...process.env,
           NODE_COMPILE_CACHE: cacheDir,
-          PORT: 'not-a-number',
+          PORT,
         },
       }),
     );
 
     expect(exitCode).toBe(1);
-    expect(console.error).toHaveBeenCalledWith('Error: Invalid port value: not-a-number');
+    expect(console.error).toHaveBeenCalledWith(`Error: Invalid port value: ${PORT}`);
   });
 
   it('clears an existing cache directory before prewarming', async () => {
