@@ -41,6 +41,7 @@ node-prewarm "node .output/server/index.mjs" --port 8080 --ignore-crash
 Environment variable **`NODE_COMPILE_CACHE`** must be set. On Linux and macOS we recommend
 `~/.cache/node-compile` (honoring `XDG_CACHE_HOME`); on Windows, use
 `%LOCALAPPDATA%\node-compile\Cache`. If **`PORT`** is set (e.g. in Docker `ENV`), it overrides `--port`.
+Use a decimal port from 1 through 65535. Both timeouts accept positive seconds, including fractions, up to 2147483.647 seconds (the Node timer limit).
 
 If you only want to measure startup time until the server listens, use `--dry-run`:
 

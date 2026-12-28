@@ -46,6 +46,30 @@ interface RawCliArguments {
 
 export const MAIN_COMMAND_DESCRIPTION = 'Start a process, wait for a port, then shut it down';
 
+/**
+ * @ensures result === (Number.isInteger(port) && port >= 1 && port <= 65535)
+ */
+function validPort(port: number): boolean {
+  return Number.isInteger(port) && port > 0 && port <= 65535;
+}
+
+/**
+ * @ensures Number.isNaN(result) || (Number.isInteger(result) && result >= 1 && result <= 65535)
+ * @ensures Number.isNaN(result) || /^\d+$/.test(port)
+ */
+function parsePort(port: string): number {
+  if (!/^\d+$/.test(port)) return Number.NaN;
+  const value = Number(port);
+  return validPort(value) ? value : Number.NaN;
+}
+
+/**
+ * @ensures result === (seconds > 0 && seconds <= 2147483.647)
+ */
+function validTimeout(seconds: number): boolean {
+  return Number.isFinite(seconds) && seconds > 0 && seconds <= 2147483.647;
+}
+
 function buildMainCommand(cli: Argv): Argv {
   return cli
     .positional('command', {
@@ -103,14 +127,14 @@ function buildMainCommand(cli: Argv): Argv {
       describe: 'Treat an early process exit as success',
     })
     .check((options: Pick<RawCliArguments, 'port' | 'listen-timeout' | 'shutdown-timeout'>) => {
-      if (!Number.isFinite(options.port)) {
-        throw new Error('The --port option is required.');
+      if (!validPort(options.port)) {
+        throw new Error('The --port option must be an integer from 1 to 65535.');
       }
-      if (!Number.isFinite(options['listen-timeout']) || options['listen-timeout'] <= 0) {
-        throw new Error('The --listen-timeout option must be a positive number.');
+      if (!validTimeout(options['listen-timeout'])) {
+        throw new Error('The --listen-timeout option must be positive and at most 2147483.647 seconds.');
       }
-      if (!Number.isFinite(options['shutdown-timeout']) || options['shutdown-timeout'] <= 0) {
-        throw new Error('The --shutdown-timeout option must be a positive number.');
+      if (!validTimeout(options['shutdown-timeout'])) {
+        throw new Error('The --shutdown-timeout option must be positive and at most 2147483.647 seconds.');
       }
       return true;
     });
@@ -227,12 +251,13 @@ function formatDuration(seconds: number): string {
   if (seconds < 1) {
     return `${Math.round(seconds * 1000)}ms`;
   }
-  if (seconds < 60) {
+  const rounded = Math.round(seconds);
+  if (rounded < 60) {
     return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s`;
   }
 
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = Math.round(seconds % 60);
+  const minutes = Math.floor(rounded / 60);
+  const remainingSeconds = rounded % 60;
   return remainingSeconds > 0 ? `${minutes}m ${remainingSeconds}s` : `${minutes}m`;
 }
 
@@ -290,19 +315,24 @@ export async function prewarm(options: PrewarmOptions): Promise<PrewarmResult> {
     return { exitCode: 1 };
   }
 
-  if (!Number.isFinite(options.port)) {
-    console.error('Error: port is required.');
+  if (!validPort(options.port)) {
+    console.error('Error: port must be an integer from 1 to 65535.');
+    return { exitCode: 1 };
+  }
+
+  if (!validTimeout(listenTimeoutSec) || !validTimeout(shutdownTimeoutSec)) {
+    console.error('Error: timeouts must be positive and at most 2147483.647 seconds.');
     return { exitCode: 1 };
   }
 
   let targetPort = options.port;
   if (baseEnv.PORT) {
-    targetPort = Number.parseInt(baseEnv.PORT, 10);
+    targetPort = parsePort(baseEnv.PORT);
     console.log(`Overriding --port with PORT=${baseEnv.PORT}`);
   }
 
-  if (!Number.isFinite(targetPort)) {
-    console.error(`Error: Invalid port value: ${baseEnv.PORT ? baseEnv.PORT : options.port}`);
+  if (Number.isNaN(targetPort)) {
+    console.error(`Error: Invalid port value: ${baseEnv.PORT}`);
     return { exitCode: 1 };
   }
 
@@ -334,8 +364,8 @@ export async function prewarm(options: PrewarmOptions): Promise<PrewarmResult> {
     cwd: options.cwd,
     env: {
       ...baseEnv,
-      PORT: baseEnv.PORT ?? String(targetPort),
-      NITRO_PORT: baseEnv.NITRO_PORT ?? baseEnv.PORT ?? String(targetPort),
+      PORT: String(targetPort),
+      NITRO_PORT: baseEnv.NITRO_PORT ?? String(targetPort),
       PREWARM: 'true',
     },
   });
@@ -394,17 +424,14 @@ export async function prewarm(options: PrewarmOptions): Promise<PrewarmResult> {
 
     child.kill('SIGTERM');
 
-    let shutdownComplete = false as boolean;
-    const shutdownPromise = new Promise<void>((resolveShutdown) => {
+    const shutdownStart = Date.now();
+    const shutdownComplete = await new Promise<boolean>((resolveShutdown) => {
+      const timer = setTimeout(() => resolveShutdown(false), shutdownTimeoutMs);
       child.once('exit', () => {
-        shutdownComplete = true;
-        resolveShutdown();
+        clearTimeout(timer);
+        resolveShutdown(true);
       });
     });
-    const timeoutPromise = delay(shutdownTimeoutMs);
-
-    const shutdownStart = Date.now();
-    await Promise.race([shutdownPromise, timeoutPromise]);
 
     if (!shutdownComplete) {
       console.warn('Graceful timeout exceeded, forcing SIGKILL...');
