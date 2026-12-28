@@ -146,7 +146,7 @@ export const mainCommandModule = {
   describe: MAIN_COMMAND_DESCRIPTION,
   builder: buildMainCommand,
   handler: (): void => {
-    // parseArgv reads the parsed argv directly; prewarm() runs separately.
+    // parseArgv reads argv directly.
   },
 };
 
@@ -232,11 +232,20 @@ function getDirectorySize(dirPath: string): number {
   }
 }
 
+/**
+ * @requires Number.isSafeInteger(bytes)
+ * @ensures result.length >= 3
+ * @ensures bytes >= 0 || result.startsWith('-')
+ * @ensures Math.abs(bytes) >= 1024 || result.endsWith(' B')
+ * @ensures result.endsWith(' B') || result.endsWith(' KB') || result.endsWith(' MB') || result.endsWith(' GB') || result.endsWith(' TB')
+ */
 function formatBytes(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = Math.abs(bytes);
   let unitIndex = 0;
 
+  /** @invariant Number.isInteger(unitIndex) && unitIndex >= 0 && unitIndex < units.length
+   * @invariant unitIndex === 0 ? value === Math.abs(bytes) : Math.abs(bytes) >= 1024 */
   while (value >= 1024 && unitIndex < units.length - 1) {
     value /= 1024;
     unitIndex += 1;
@@ -247,6 +256,11 @@ function formatBytes(bytes: number): string {
   return `${sign}${value.toFixed(precision)} ${units[unitIndex]}`;
 }
 
+/**
+ * @requires Number.isFinite(seconds) && seconds >= 0 && seconds <= 2147483.647
+ * @ensures seconds >= 1 || result.endsWith('ms')
+ * @ensures result.endsWith('s') || result.endsWith('m')
+ */
 function formatDuration(seconds: number): string {
   if (seconds < 1) {
     return `${Math.round(seconds * 1000)}ms`;
@@ -256,9 +270,9 @@ function formatDuration(seconds: number): string {
     return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s`;
   }
 
-  const minutes = Math.floor(rounded / 60);
-  const remainingSeconds = rounded % 60;
-  return remainingSeconds > 0 ? `${minutes}m ${remainingSeconds}s` : `${minutes}m`;
+  const minutes = Math.floor(rounded / 60).toFixed(0);
+  const remainingSeconds = Math.round(seconds) % 60;
+  return remainingSeconds > 0 ? `${minutes}m ${remainingSeconds.toFixed(0)}s` : `${minutes}m`;
 }
 
 function delay(ms: number): Promise<void> {
@@ -355,8 +369,7 @@ export async function prewarm(options: PrewarmOptions): Promise<PrewarmResult> {
 
   const stdioOption = pickStdio(options.stdio);
   const startTime = Date.now();
-  // On POSIX, replace the wrapper shell with the target command so signals and
-  // exit timing reflect the actual server process rather than `/bin/sh`.
+  // Replace the POSIX shell so the server receives signals directly.
   const spawnedCommand = process.platform === 'win32' ? options.command : `exec ${options.command}`;
   const child: ChildProcess = spawn(spawnedCommand, {
     shell: true,
