@@ -259,6 +259,10 @@ async function waitForPort(port: number, host: string, timeoutMs: number): Promi
   return false;
 }
 
+/**
+ * @ensures option !== undefined || result === 'inherit'
+ * @ensures option === undefined || result === option
+ */
 function pickStdio(option: StdioChoice | undefined): StdioChoice {
   return option ?? 'inherit';
 }

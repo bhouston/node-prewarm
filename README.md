@@ -2,6 +2,7 @@
   <a href="https://npmjs.com/package/node-prewarm"><img src="https://img.shields.io/npm/v/node-prewarm.svg" alt="npm package"></a>
   <a href="https://www.npmtrends.com/node-prewarm"><img src="https://img.shields.io/npm/dw/node-prewarm.svg" alt="npm downloads"></a>
   <a href="https://codecov.io/gh/bhouston/node-prewarm"><img src="https://codecov.io/gh/bhouston/node-prewarm/branch/main/graph/badge.svg" alt="coverage"></a>
+  <a href="https://github.com/bhouston/node-prewarm/actions/workflows/verify.yml"><img src="https://raw.githubusercontent.com/bhouston/node-prewarm/rattlescript-badges/verified.svg" alt="RattleScript verified coverage in selected modules"></a>
   <a href="https://discord.gg/fwupDN493R"><img src="https://img.shields.io/badge/chat-discord-blue?style=flat&logo=discord" alt="discord chat"></a>
 </p>
 <br/>
