@@ -34,13 +34,6 @@ for (const [name, modify, valid] of [
     false,
   ],
   [
-    'rejects nonconventional title',
-    (pr) => {
-      pr.title = 'random message';
-    },
-    false,
-  ],
-  [
     'rejects wrong target branch',
     (pr) => {
       pr.base.ref = 'dev';
@@ -63,6 +56,18 @@ for (const [name, modify, valid] of [
     } finally {
       rmSync(dir, { recursive: true });
     }
+  });
+}
+
+// The PR policy workflow checks titles in a separate commitlint step.
+for (const [title, valid] of [
+  [event.pull_request.title, true],
+  ['random message', false],
+]) {
+  void test(`commitlint ${valid ? 'accepts' : 'rejects'} "${title}"`, () => {
+    const result = spawnSync('pnpm', ['exec', 'commitlint'], { input: title + '\n', encoding: 'utf8' });
+    assert.ifError(result.error);
+    assert.equal(result.status, valid ? 0 : 1, result.stderr || result.stdout);
   });
 }
 
