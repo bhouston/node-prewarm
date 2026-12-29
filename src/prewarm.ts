@@ -65,6 +65,7 @@ function parsePort(port: string): number {
 
 /**
  * @ensures result === (seconds > 0 && seconds <= 2147483.647)
+ * @ensures !result || (seconds * 1000 > 0 && seconds * 1000 <= 2147483647)
  */
 function validTimeout(seconds: number): boolean {
   return Number.isFinite(seconds) && seconds > 0 && seconds <= 2147483.647;
@@ -237,6 +238,7 @@ function getDirectorySize(dirPath: string): number {
  * @ensures result.length >= 3
  * @ensures bytes >= 0 || result.startsWith('-')
  * @ensures Math.abs(bytes) >= 1024 || result.endsWith(' B')
+ * @ensures Math.abs(bytes) >= 1024 || result === (bytes < 0 ? '-' : '') + Math.abs(bytes).toFixed(0) + ' B'
  * @ensures result.endsWith(' B') || result.endsWith(' KB') || result.endsWith(' MB') || result.endsWith(' GB') || result.endsWith(' TB')
  */
 function formatBytes(bytes: number): string {
@@ -245,7 +247,7 @@ function formatBytes(bytes: number): string {
   let unitIndex = 0;
 
   /** @invariant Number.isInteger(unitIndex) && unitIndex >= 0 && unitIndex < units.length
-   * @invariant unitIndex === 0 ? value === Math.abs(bytes) : Math.abs(bytes) >= 1024 */
+   * @invariant unitIndex === 0 ? Object.is(value, Math.abs(bytes)) : Math.abs(bytes) >= 1024 */
   while (value >= 1024 && unitIndex < units.length - 1) {
     value /= 1024;
     unitIndex += 1;
@@ -259,6 +261,7 @@ function formatBytes(bytes: number): string {
 /**
  * @requires Number.isFinite(seconds) && seconds >= 0 && seconds <= 2147483.647
  * @ensures seconds >= 1 || result.endsWith('ms')
+ * @ensures seconds < 1 || Math.round(seconds) >= 60 || result === seconds.toFixed(seconds < 10 ? 1 : 0) + 's'
  * @ensures result.endsWith('s') || result.endsWith('m')
  */
 function formatDuration(seconds: number): string {
