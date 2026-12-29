@@ -279,21 +279,38 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
 }
 
+/**
+ * @requires timeoutMs > 0 && timeoutMs <= 2147483647
+ * @requires Number.isFinite(elapsedMs) && elapsedMs >= 0
+ * @ensures result >= 0 && result <= timeoutMs
+ * @ensures elapsedMs >= timeoutMs ? result === 0 : result === timeoutMs - elapsedMs
+ */
+function remainingTimeMs(timeoutMs: number, elapsedMs: number): number {
+  return Math.max(0, timeoutMs - elapsedMs);
+}
+
 async function waitForPort(port: number, host: string, timeoutMs: number): Promise<boolean> {
-  const startTime = Date.now();
-  while (Date.now() - startTime < timeoutMs) {
-    try {
-      await new Promise<void>((resolveConnect, rejectConnect) => {
-        const socket = net.createConnection(port, host, () => {
-          socket.end();
-          resolveConnect();
-        });
-        socket.on('error', rejectConnect);
-      });
-      return true;
-    } catch {
-      await delay(25);
-    }
+  const startTime = performance.now();
+  const remaining = () => remainingTimeMs(timeoutMs, performance.now() - startTime);
+  while (remaining() > 0) {
+    const connected = await new Promise<boolean>((resolveConnect) => {
+      const socket = net.createConnection(port, host);
+      // A connection can stay pending without emitting either connect or error.
+      const timer = setTimeout(() => finish(false), Math.ceil(remaining()));
+      function finish(ready: boolean): void {
+        clearTimeout(timer);
+        // Close a connected socket gracefully so a server writing a greeting does not see a reset.
+        if (ready) socket.end();
+        else socket.destroy();
+        resolveConnect(ready);
+      }
+      socket.once('connect', () => finish(remaining() > 0));
+      socket.once('error', () => finish(false));
+    }).catch(() => false);
+    if (connected) return true;
+
+    const backoff = Math.min(25, Math.ceil(remaining()));
+    if (backoff > 0) await delay(backoff);
   }
   return false;
 }
