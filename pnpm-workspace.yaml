@@ -12,5 +12,5 @@ minimumReleaseAgeExclude:
   - 'vitest-command-line'
   - '@vitest/*'
   - 'vitest'
-  - '@rattlescript/cli@0.0.17'
-  - '@rattlescript/core@0.0.17'
+  - 'verifyscript@0.0.19'
+  - '@verifyscript/core@0.0.19'
