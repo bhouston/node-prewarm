@@ -34,7 +34,7 @@
   },
   "scripts": {
     "prepare": "husky",
-    "build": "tsc",
+    "build": "tsc --removeComments && tsc --emitDeclarationOnly",
     "tsc": "tsc --noEmit",
     "prepublishOnly": "pnpm run build",
     "format": "oxfmt .",
