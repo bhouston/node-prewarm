@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import yargs, { type Argv } from 'yargs';
+
+import { delay, waitForPort } from './probe.js';
 
 export type StdioChoice = 'inherit' | 'ignore' | 'pipe';
 
@@ -276,46 +277,6 @@ function formatDuration(seconds: number): string {
   const minutes = Math.floor(rounded / 60).toFixed(0);
   const remainingSeconds = Math.round(seconds) % 60;
   return remainingSeconds > 0 ? `${minutes}m ${remainingSeconds.toFixed(0)}s` : `${minutes}m`;
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
-}
-
-/**
- * @requires timeoutMs > 0 && timeoutMs <= 2147483647
- * @requires Number.isFinite(elapsedMs) && elapsedMs >= 0
- * @ensures result >= 0 && result <= timeoutMs
- * @ensures elapsedMs >= timeoutMs ? result === 0 : result === timeoutMs - elapsedMs
- */
-function remainingTimeMs(timeoutMs: number, elapsedMs: number): number {
-  return Math.max(0, timeoutMs - elapsedMs);
-}
-
-async function waitForPort(port: number, host: string, timeoutMs: number): Promise<boolean> {
-  const startTime = performance.now();
-  const remaining = () => remainingTimeMs(timeoutMs, performance.now() - startTime);
-  while (remaining() > 0) {
-    const connected = await new Promise<boolean>((resolveConnect) => {
-      const socket = net.createConnection(port, host);
-      // A connection can stay pending without emitting either connect or error.
-      const timer = setTimeout(() => finish(false), Math.ceil(remaining()));
-      function finish(ready: boolean): void {
-        clearTimeout(timer);
-        // Close a connected socket gracefully so a server writing a greeting does not see a reset.
-        if (ready) socket.end();
-        else socket.destroy();
-        resolveConnect(ready);
-      }
-      socket.once('connect', () => finish(remaining() > 0));
-      socket.once('error', () => finish(false));
-    }).catch(() => false);
-    if (connected) return true;
-
-    const backoff = Math.min(25, Math.ceil(remaining()));
-    if (backoff > 0) await delay(backoff);
-  }
-  return false;
 }
 
 /**
