@@ -4,6 +4,7 @@ import net from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { prewarm } from '../src/prewarm.ts';
+import { waitForPort } from '../src/probe.ts';
 
 vi.mock('node:child_process', { spy: true });
 
@@ -44,6 +45,29 @@ describe('listen deadline', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('skips socket setup entirely at zero timeout', async () => {
+    const connect = vi.spyOn(net, 'createConnection');
+    expect(await waitForPort(1234, '127.0.0.1', 0)).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([true, false])('cleans up only once when connect arrives first: %s', async (success) => {
+    const socket = new net.Socket();
+    const end = vi.spyOn(socket, 'end').mockReturnValue(socket);
+    const destroy = vi.spyOn(socket, 'destroy').mockReturnValue(socket);
+    vi.spyOn(net, 'createConnection').mockReturnValue(socket);
+    const outcome = waitForPort(1234, '127.0.0.1', 10);
+    if (success) socket.emit('connect');
+    socket.emit('error', new Error('refused'));
+    if (!success) socket.emit('connect');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await outcome).toBe(success);
+    expect(end).toHaveBeenCalledTimes(success ? 1 : 0);
+    expect(destroy).toHaveBeenCalledTimes(success ? 0 : 1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('destroys a silent socket and stops the child at the deadline', async () => {
